@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vitrine de Ofertas Shopee</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            shopee: '#EE4D2D',
+            shopeeDark: '#D73211',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    body {
+      background-color: #F5F5F5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 md:p-6 min-h-screen text-gray-800">
+
+  <div class="max-w-7xl mx-auto space-y-6">
+
+    <header class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-black text-shopee flex items-center gap-2">
+            <span>🛍️</span> Achadinhos Shopee
+          </h1>
+          <p class="text-xs text-gray-500">As melhores ofertas com links verificados e atualizados automaticamente.</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+          <input 
+            type="text" 
+            id="inputBusca" 
+            placeholder="Buscar produto ou loja..." 
+            class="px-4 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-shopee w-full sm:w-64"
+            oninput="filtrarEExibir()"
+          />
+          <select 
+            id="selectOrdem" 
+            class="px-3 py-2 text-sm border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-shopee cursor-pointer"
+            onchange="filtrarEExibir()"
+          >
+            <option value="aleatorio">🔀 Ordem Aleatória</option>
+            <option value="desconto">🔥 Maior Desconto</option>
+            <option value="menorPreco">📉 Menor Preço</option>
+            <option value="maiorPreco">📈 Maior Preço</option>
+            <option value="avaliacao">⭐ Melhor Avaliação</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto pb-2 flex gap-2 no-scrollbar" id="containerCategorias">
+        <button class="btn-categoria active text-xs font-semibold px-4 py-2 rounded-full bg-shopee text-white whitespace-nowrap shadow-sm" onclick="selecionarCategoria('Todos', this)">
+          Todos
+        </button>
+      </div>
+    </header>
+
+    <div id="statusMensagem" class="hidden text-center py-12 bg-white rounded-xl border p-6">
+      <div class="text-4xl mb-3">📦</div>
+      <h2 class="text-lg font-bold text-gray-700" id="textoStatus">Buscando ofertas mais recentes...</h2>
+      <p class="text-sm text-gray-500 mt-1" id="subtextoStatus">Aguarde um instante.</p>
+    </div>
+
+    <section id="secaoDestaques" class="space-y-3 hidden">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🔥</span>
+        <h2 class="text-lg font-black text-gray-800 tracking-tight">Mais Vendidos do Dia na Shopee</h2>
+      </div>
+      <div id="gridDestaques" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4"></div>
+    </section>
+
+    <section id="secaoVitrine" class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">✨</span>
+          <h2 class="text-lg font-black text-gray-800 tracking-tight" id="tituloVitrine">Recomendados para Você</h2>
+        </div>
+        <span class="text-xs text-gray-400 font-medium" id="contadorProdutos">Exibindo ofertas...</span>
+      </div>
+
+      <div id="gridVitrine" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3 sm:gap-4"></div>
+
+      <div class="text-center pt-6 pb-4">
+        <button 
+          id="btnCarregarMais" 
+          onclick="carregarMais()" 
+          class="bg-white border-2 border-shopee text-shopee font-bold text-sm px-8 py-3 rounded-full hover:bg-shopee hover:text-white transition-all shadow-sm active:scale-95 hidden"
+        >
+          Carregar mais produtos (+60)
+        </button>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const ITENS_POR_PAGINA = 60;
+
+    let todosProdutos = [];
+    let produtosFiltrados = [];
+    let produtosDestaque = [];
+    let categoriaAtual = 'Todos';
+    let paginaAtual = 1;
+
+    function embaralhar(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function formatarPreco(valor) {
+      return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function criarCardHTML(produto, ehDestaque = false) {
+      const temDesconto = produto.desconto > 0;
+      const temPrecoAntigo = produto.preco_original > produto.preco_promocional;
+
+      return `
+        <div class="bg-white rounded-lg border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between relative group ${ehDestaque ? 'ring-2 ring-shopee' : ''}">
+          
+          ${ehDestaque ? `
+            <span class="absolute top-2 left-2 z-10 bg-shopee text-white text-[10px] font-black px-2 py-0.5 rounded shadow">
+              🔥 TOP VENDAS
+            </span>
+          ` : ''}
+
+          ${temDesconto ? `
+            <span class="absolute top-2 right-2 z-10 bg-yellow-400 text-gray-900 text-[10px] font-bold px-1.5 py-0.5 rounded">
+              -${produto.desconto}%
+            </span>
+          ` : ''}
+
+          <div class="w-full aspect-square bg-gray-100 overflow-hidden relative">
+            <img 
+              src="${produto.imagem}" 
+              alt="${produto.titulo}" 
+              loading="lazy" 
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              onerror="this.src='https://via.placeholder.com/300?text=Shopee+Oferta'"
+            />
+          </div>
+
+          <div class="p-2.5 flex-1 flex flex-col justify-between space-y-2">
+            <div>
+              <p class="text-[10px] text-gray-400 font-medium truncate mb-0.5">${produto.loja}</p>
+              <h3 class="text-xs font-semibold text-gray-800 line-clamp-2 leading-snug" title="${produto.titulo}">
+                ${produto.titulo}
+              </h3>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex items-center gap-1 text-[11px] text-amber-500 font-bold">
+                <span>⭐ ${produto.avaliacao}</span>
+                <span class="text-gray-300 text-[9px]">•</span>
+                <span class="text-gray-400 font-normal text-[10px]">${produto.likes} ❤️</span>
+              </div>
+
+              <div>
+                ${temPrecoAntigo ? `
+                  <span class="text-[10px] text-gray-400 line-through block leading-none">
+                    ${formatarPreco(produto.preco_original)}
+                  </span>
+                ` : ''}
+                <span class="text-sm font-black text-shopee leading-tight">
+                  ${formatarPreco(produto.preco_promocional)}
+                </span>
+              </div>
+            </div>
+
+            <a 
+              href="${produto.link}" 
+              target="_blank" 
+              rel="noopener noreferrer"
+              class="w-full mt-2 bg-shopee hover:bg-shopeeDark text-white text-xs font-bold py-2 rounded text-center block transition-colors shadow-xs"
+            >
+              Comprar na Shopee
+            </a>
+          </div>
+
+        </div>
+      `;
+    }
+
+    async function carregarProdutos() {
+      const elStatus = document.getElementById('statusMensagem');
+      const elTxtStatus = document.getElementById('textoStatus');
+      const elSubStatus = document.getElementById('subtextoStatus');
+
+      try {
+        const response = await fetch('produtos.json?t=' + new Date().getTime());
+        if (!response.ok) throw new Error("JSON não encontrado");
+        
+        const dados = await response.json();
+        if (!Array.isArray(dados) || dados.length === 0) throw new Error("Catálogo vazio");
+
+        produtosDestaque = dados.filter(p => p.destaque === true);
+        const vitrineGeral = dados.filter(p => !p.destaque);
+        
+        todosProdutos = embaralhar(vitrineGeral);
+
+        renderizarDestaques();
+        renderizarCategorias(dados);
+        filtrarEExibir();
+
+        elStatus.classList.add('hidden');
+      } catch (err) {
+        elStatus.classList.remove('hidden');
+        elTxtStatus.innerText = "Nenhuma oferta disponível no momento";
+        elSubStatus.innerText = "O robô está gerando o produtos.json no repositório GitHub. Aguarde o primeiro disparo da Action.";
+      }
+    }
+
+    function renderizarDestaques() {
+      const container = document.getElementById('gridDestaques');
+      const secao = document.getElementById('secaoDestaques');
+      
+      if (produtosDestaque.length > 0) {
+        container.innerHTML = produtosDestaque.map(p => criarCardHTML(p, true)).join('');
+        secao.classList.remove('hidden');
+      } else {
+        secao.classList.add('hidden');
+      }
+    }
+
+    function renderizarCategorias(dados) {
+      const container = document.getElementById('containerCategorias');
+      const categorias = ['Todos', ...new Set(dados.map(p => p.categoria).filter(Boolean))].sort();
+
+      container.innerHTML = categorias.map(cat => `
+        <button 
+          class="btn-categoria text-xs font-semibold px-4 py-2 rounded-full whitespace-nowrap transition-colors border ${cat === 'Todos' ? 'bg-shopee text-white border-shopee' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}"
+          onclick="selecionarCategoria('${cat}', this)"
+        >
+          ${cat}
+        </button>
+      `).join('');
+    }
+
+    function selecionarCategoria(cat, btn) {
+      categoriaAtual = cat;
+      
+      document.querySelectorAll('.btn-categoria').forEach(b => {
+        b.className = "btn-categoria text-xs font-semibold px-4 py-2 rounded-full whitespace-nowrap transition-colors border bg-white text-gray-600 border-gray-200 hover:bg-gray-50";
+      });
+      btn.className = "btn-categoria text-xs font-semibold px-4 py-2 rounded-full whitespace-nowrap transition-colors border bg-shopee text-white border-shopee shadow-sm";
+
+      filtrarEExibir();
+    }
+
+    function filtrarEExibir() {
+      const termo = document.getElementById('inputBusca').value.toLowerCase().trim();
+      const ordenacao = document.getElementById('selectOrdem').value;
+
+      produtosFiltrados = todosProdutos.filter(p => {
+        const bateTermo = p.titulo.toLowerCase().includes(termo) || p.loja.toLowerCase().includes(termo);
+        const bateCategoria = categoriaAtual === 'Todos' || p.categoria === categoriaAtual;
+        return bateTermo && bateCategoria;
+      });
+
+      if (ordenacao === 'desconto') {
+        produtosFiltrados.sort((a, b) => b.desconto - a.desconto);
+      } else if (ordenacao === 'menorPreco') {
+        produtosFiltrados.sort((a, b) => a.preco_promocional - b.preco_promocional);
+      } else if (ordenacao === 'maiorPreco') {
+        produtosFiltrados.sort((a, b) => b.preco_promocional - a.preco_promocional);
+      } else if (ordenacao === 'avaliacao') {
+        produtosFiltrados.sort((a, b) => b.avaliacao - a.avaliacao);
+      } else if (ordenacao === 'aleatorio') {
+        produtosFiltrados = embaralhar(produtosFiltrados);
+      }
+
+      paginaAtual = 1;
+      renderizarVitrine();
+    }
+
+    function renderizarVitrine() {
+      const container = document.getElementById('gridVitrine');
+      const btnMais = document.getElementById('btnCarregarMais');
+      const contador = document.getElementById('contadorProdutos');
+
+      const limite = paginaAtual * ITENS_POR_PAGINA;
+      const exibidos = produtosFiltrados.slice(0, limite);
+
+      container.innerHTML = exibidos.map(p => criarCardHTML(p, false)).join('');
+
+      contador.innerText = `Exibindo ${exibidos.length} de ${produtosFiltrados.length} ofertas`;
+
+      if (limite < produtosFiltrados.length) {
+        btnMais.classList.remove('hidden');
+      } else {
+        btnMais.classList.add('hidden');
+      }
+    }
+
+    function carregarMais() {
+      paginaAtual++;
+      renderizarVitrine();
+    }
+
+    window.addEventListener('DOMContentLoaded', carregarProdutos);
+  </script>
+
+</body>
+</html>
